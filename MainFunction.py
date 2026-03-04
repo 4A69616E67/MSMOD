@@ -5,6 +5,30 @@ import numpy as np
 import pandas as pd
 import Constant
 import itertools
+import os
+import zipfile
+from io import BytesIO
+
+
+def _load_codon_freq_table() -> DataFrame:
+    resource_name = "CodonFreq.xlsx"
+    candidate_paths = [
+        os.path.join(Constant.getScriptPath(), resource_name),
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), resource_name),
+    ]
+
+    for file_path in candidate_paths:
+        if os.path.isfile(file_path):
+            return pd.read_excel(file_path, sheet_name="Sheet1", index_col=None)
+
+    loader = globals().get("__loader__", None)
+    archive_path = getattr(loader, "archive", None)
+    if archive_path and os.path.isfile(archive_path):
+        with zipfile.ZipFile(archive_path) as archive:
+            with archive.open(resource_name) as excel_file:
+                return pd.read_excel(BytesIO(excel_file.read()), sheet_name="Sheet1", index_col=None)
+
+    raise FileNotFoundError(f"can not find {resource_name}")
 
 def getPosMutationList(mutation_df:DataFrame):
     Mutation_pos_list:list[Mutation_Position] = list()
@@ -33,23 +57,24 @@ def getPosMutationList(mutation_df:DataFrame):
             Mutation_pos_list.append(Mutation_Position(position=position,codons=mutation_list))
     return Mutation_pos_list
 
-def getCodonFreq(species):
+def getCodonFreq(species="Homo Sapiens"):
     # species = ["Homo sapiens","Mus musculus","Oryctolagus cuniculus","Oryza sativa","Triticum aestivum","Arabidopsis thaliana","Zea mays"]
 
     if species is None:
-        return None
-    raw_df = pd.read_excel(f"{Constant.getScriptPath()}/CodonFreq.xlsx",sheet_name="Sheet1",index_col=None)
+        species = "Homo Sapiens"
+        
+    raw_df = _load_codon_freq_table()
     columns = raw_df.columns.tolist()
     if species not in columns:
         return None
     columns[:2] = ["Amino","Codon"]
     raw_df.columns = columns
     Codon_Dict:dict[str,list[Mutation_Codon]] = dict()
-    for j in range(raw_df.shape[0]):
-        amino:str = raw_df['Amino'].iat[j]
-        codon:str = raw_df['Codon'].iat[j]
+    for j,row in raw_df.iterrows():
+        amino:str = str(row['Amino']).upper()
+        codon:str = str(row['Codon']).upper()
         codon = codon.replace('U','T')
-        frequency = raw_df[species].iat[j]
+        frequency = float(row[species])
         m_codon = Mutation_Codon(codon,amino,'+',frequency)
         if amino not in Codon_Dict:
             Codon_Dict[amino] = list()
@@ -67,7 +92,7 @@ def combin_check(raw_seq:str, resolution_dict:dict[int,list[Mutation_Codon]],enz
     seq_list = list(raw_seq)
     unvalid_seq_list:list[str] = list()
     m_pos_list = sorted(list(resolution_dict.keys()))
-    all_lists = [[v.codon for v in resolution_dict[k]] for k in m_pos_list]
+    all_lists = [[v.codon for v in resolution_dict[k]] for k in m_pos_list if v.codon is not None]
     # 获取所有组合
     for combin_list in itertools.product(*all_lists):
         for i in range(len(m_pos_list)):

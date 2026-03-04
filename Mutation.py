@@ -2,19 +2,19 @@ from Bio.Seq import Seq
 
 class Mutation_Codon:
     
-    def __init__(self, codon=None, amino=None, strand='+', freq=1):
+    def __init__(self, codon:str|None=None, amino:str|None=None, strand='+', freq=1.0):
         self.codon = codon
         self.amino = amino
-        self.strand = strand
-        self.freq = freq
+        self.strand:str = strand
+        self.freq:float = freq
 
 
 class Mutation_Position:
     
-    def __init__(self, position:int, codons:list[Mutation_Codon]=None, strand='+',):
+    def __init__(self, position:int, codons:list[Mutation_Codon]=list(), strand:str='+',):
         # 密码子位置(1开始)
         self.pos:int = position
-        self.codons:list[Mutation_Codon] = codons
+        self.codons = codons
         self.strand:str = strand
         
 
@@ -44,6 +44,8 @@ class Mutation_Seq:
         mutation_codons = mutation_position.codons
         for mutation_codon in mutation_codons:
             replace_codon = mutation_codon.codon
+            if replace_codon is None:
+                continue
             if mutation_codon.strand != self.strand:
                 replace_codon = str(Seq(replace_codon).reverse_complement())
                 
